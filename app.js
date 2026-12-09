@@ -804,12 +804,12 @@ const statsOf = (u) => STATS.map((_, i) => DATA.persons[u.person].base[i] + u.ga
 const escape = (text) => String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const JOB_TIERS = ['Base', 'Beginner', 'Specialty', 'Advanced', 'Master', 'Divine', 'Other'];
-// Match FE Forge's planning cutoffs; these are not hard exam requirements.
-const JOB_PLANNING_LEVELS = [1, 1, 15, 30, 40, 1, 1];
-const JOB_SPOILERS_KEY = 'fefw-growth-tool:show-late-classes';
+// Planning cutoffs are not exam requirements. Group Divine with Master at Lv 40
+// so low-level plans don't show late-game classes unless the user asks for them.
+const JOB_PLANNING_LEVELS = [1, 1, 15, 30, 40, 40, 1];
 const lateJobTier = (rank) => rank === 4 || rank === 5;
 
-function jobGroups(person, selected, level, includeAll, showLate, tier, query) {
+function jobGroups(person, selected, level, includeAll, tier, query) {
   const seen = new Set(), groups = JOB_TIERS.map(() => []);
   const labelFor = (id, job) => job.id.endsWith('下馬') ? `${job.name} (dismounted)` : displayJobName(id, person);
   const jobs = Object.entries(DATA.jobs)
@@ -821,9 +821,9 @@ function jobGroups(person, selected, level, includeAll, showLate, tier, query) {
   for (const [id, job] of jobs) {
     const rank = JOB_TIERS[job.tier] ? job.tier : JOB_TIERS.length - 1;
     // Dancer can be considered early; always keep the saved/planned class visible
-    // even if the level or spoiler filter would hide it.
+    // even if its tier is normally offered later.
     const minLevel = job.id === 'JID_踊り子' ? 1 : JOB_PLANNING_LEVELS[rank];
-    if (id !== selected && ((!includeAll && level < minLevel) || (!showLate && lateJobTier(rank)))) continue;
+    if (!includeAll && id !== selected && level < minLevel) continue;
     if (tier !== null && rank !== tier) continue;
     const label = labelFor(id, job);
     const name = label.toLowerCase();
@@ -837,13 +837,13 @@ function jobGroups(person, selected, level, includeAll, showLate, tier, query) {
 
 function bindJobPicker(person, path, edit) {
   const picker = $('#job-picker'), search = $('#job-search'), results = $('#job-results');
-  const allLevels = $('#job-all-levels'), showLate = $('#job-show-late'), tiers = [...picker.querySelectorAll('[data-tier]')];
+  const allLevels = $('#job-all-levels'), tiers = [...picker.querySelectorAll('[data-tier]')];
   let trigger, row, tier;
 
   function showResults() {
     // Search locally: browsing the choices does not rerun forecasts or save a row.
     const words = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
-    const groups = jobGroups(person, String(row.job), row.level, allLevels.checked, showLate.checked, tier, words);
+    const groups = jobGroups(person, String(row.job), row.level, allLevels.checked, tier, words);
     results.innerHTML = groups.map((group, rank) => !group.length ? '' : `
       <div class="job-group"><h4>${JOB_TIERS[rank]}</h4>${group.map(({ id, label, later }) => `
         <button type="button" data-job="${escape(id)}"${id === String(row.job) ? ' aria-current="true"' : ''}>
@@ -859,10 +859,11 @@ function bindJobPicker(person, path, edit) {
     showResults();
   }
 
-  function applySpoilerFilter() {
-    // Keep an existing late-game selection accessible without revealing its peers.
+  function applyLevelFilter() {
+    // Keep the tier button for an existing late-game choice; the list still
+    // hides its peers until the row reaches the cutoff or the user overrides it.
     const selectedTier = DATA.jobs[row.job]?.tier;
-    const hide = (rank) => !showLate.checked && lateJobTier(rank) && rank !== selectedTier;
+    const hide = (rank) => !allLevels.checked && lateJobTier(rank) && row.level < JOB_PLANNING_LEVELS[rank] && rank !== selectedTier;
     for (const button of tiers) button.hidden = hide(Number(button.dataset.tier));
     setTier(hide(tier) ? null : tier);
   }
@@ -881,9 +882,8 @@ function bindJobPicker(person, path, edit) {
       $('#job-picker-title').textContent = `Classes for Lv ${row.level}`;
       search.value = '';
       allLevels.checked = false;
-      showLate.checked = localStorage.getItem(JOB_SPOILERS_KEY) === '1';
       tier = null;
-      applySpoilerFilter();
+      applyLevelFilter();
       picker.showPopover({ source: button });
       positionJobPicker();
       search.focus({ preventScroll: true });
@@ -915,11 +915,7 @@ function bindJobPicker(person, path, edit) {
   });
 
   search.addEventListener('input', showResults);
-  allLevels.addEventListener('change', showResults);
-  showLate.addEventListener('change', () => {
-    localStorage.setItem(JOB_SPOILERS_KEY, showLate.checked ? '1' : '0');
-    applySpoilerFilter();
-  });
+  allLevels.addEventListener('change', applyLevelFilter);
   for (const button of tiers) button.addEventListener('click', () => setTier(button.dataset.tier === '' ? null : Number(button.dataset.tier)));
   results.addEventListener('click', (event) => {
     const option = event.target.closest('[data-job]');
@@ -1257,7 +1253,6 @@ function render() {
         <td>${p.source === 'user' ? `<button data-remove="${p.level}">✕</button>` : ''}</td></tr>`).join('')}</table>
       <div id="job-picker" popover role="dialog" aria-labelledby="job-picker-title">
         <div class="job-heading"><strong id="job-picker-title"></strong><label><input id="job-all-levels" type="checkbox"> Show all levels</label></div>
-        <label title="Reveal Master and Divine classes"><input id="job-show-late" type="checkbox"> Show late-game classes</label>
         <input id="job-search" type="search" aria-label="Search classes by name" placeholder="Search by name">
         <div class="job-tiers" aria-label="Class tier" role="group">${['All', ...JOB_TIERS.slice(0, -1)].map((name, i) =>
           `<button type="button" data-tier="${i ? i - 1 : ''}" aria-pressed="false">${name}</button>`).join('')}</div>
