@@ -1308,9 +1308,9 @@ function render() {
     el.addEventListener('click', () => update((s) => { s.user = s.user.filter((r) => r.level !== Number(el.dataset.remove)); }));
   }
   $('#add').addEventListener('click', () => update((s) => {
-    // A new row goes at the current level or after every existing row, whatever
-    // its source: a row at an existing row's level would replace that row.
-    const level = Math.min(99, Math.max(unit.level, ...path.map((r) => r.level + 1), ...s.user.map((r) => r.level + 1)));
+    // Default to Lv 5 or later for a new class change. Start at the current
+    // level when possible, but put the new row after any existing path rows.
+    const level = Math.min(99, Math.max(5, unit.level, ...path.map((r) => r.level + 1), ...s.user.map((r) => r.level + 1)));
     s.user = s.user.filter((r) => r.level !== level);
     s.user.push({ level, job: String(unit.job), exam: false });
   }));
