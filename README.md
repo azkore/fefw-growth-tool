@@ -21,8 +21,9 @@ so the same unit tends to look luckier there.
 
 ## Use
 
-Open `growth-tool.html` in Chrome or Edge. It runs from disk: nothing is
-installed and nothing is uploaded. Choose a save slot folder, or a folder of
+Open https://azkore.github.io/fefw-growth-tool/growth-tool.html, or download
+`growth-tool.html` and open it from disk, in Chrome or Edge. Nothing is
+installed and your saves are read in the browser, never uploaded. Choose a save slot folder, or a folder of
 many slots; the tool reads `Auto`, `Chapter_*` and `Route_*` files and uses
 every save it finds to work out each unit's history.
 
