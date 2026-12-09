@@ -322,6 +322,17 @@ function pathFor(person, snapshots, current, setup, join) {
     .sort((a, b) => a.level - b.level);
 }
 
+function examDefault(job, level, unit, timeline, path) {
+  // The shared base class needs no exam. An earlier path entry also establishes
+  // access, whether the unit joined in that class or learned it along the way.
+  if (DATA.jobs[job]?.id === 'JID_無職' || path.some((row) => row.level < level && String(row.job) === job)) return false;
+  // At the saved level or later, include the live save's class and all earlier
+  // snapshots on its timeline. For a historical edit, a save at the same level
+  // may already include the exam being reconstructed, so use lower levels only.
+  if (level >= unit.level && String(unit.job) === job) return false;
+  return !timeline.some((save) => String(save.job) === job && (level >= unit.level || save.level < level));
+}
+
 // ---------- joining ----------
 
 // How a unit is levelled to its join level. Multipliers are the game's own:
@@ -1237,7 +1248,7 @@ function render() {
   $('#unit').innerHTML = `
     <h2>${unitName(unit)} · Lv ${unit.level} ${className(unit.job)} · seed 0x${unit.seed.toString(16).padStart(8, '0')}</h2>
     <section><h3>Class path</h3>
-      <p class="hint">Each row applies from the level-up at that level on. Rows below Lv ${unit.level} are history; the rest are your plan. Tick “exam” for an exam taken at that level (it uses one seed step). Editing a row makes it yours; your rows replace anything inferred at the same level.</p>
+      <p class="hint">Each row applies from the level-up at that level on. Rows below Lv ${unit.level} are history; the rest are your plan. Selecting a class sets Exam based on the loaded saves and earlier rows. You can override it; an exam uses one seed step. Editing a row makes it yours; your rows replace anything inferred at the same level.</p>
       <table id="path"><tr><th>From Lv</th><th>Class</th><th>Exam</th><th>Source</th><th></th></tr>${path.map((p, k) => `
         <tr class="${p.source}"><td><input type="number" min="1" max="99" value="${p.level}" data-k="${k}" data-f="level"></td>
         <td><button type="button" class="job-trigger" data-job-row="${k}" popovertarget="job-picker" aria-label="Class at Lv ${p.level}: ${className(p.job)}">${className(p.job)} <span aria-hidden="true">▾</span></button></td>
@@ -1289,6 +1300,8 @@ function render() {
   // Editing any row stores it as the user's row (replacing an inferred one at that level).
   const editPath = (row, field, value) => update((s) => {
     const edited = { level: row.level, job: row.job, exam: !!row.exam, [field]: value };
+    // Choose a default only on class selection; other edits leave the checkbox alone.
+    if (field === 'job') edited.exam = examDefault(value, row.level, unit, timeline, path);
     s.user = s.user.filter((r) => r.level !== row.level && r.level !== edited.level);
     s.user.push(edited);
   });
