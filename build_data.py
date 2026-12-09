@@ -90,6 +90,8 @@ def build(root):
     persons, jobs = {}, {}
     person = DataFile(data / "Person.bin")
     growth = DataFile(data / "Growth.bin")
+    # The class info panel selects the shared base class's label by Person +0x34.
+    base_labels = {1: "MJID_Commoner", 2: "MJID_Aristocrat", 3: "MJID_God"}
 
     def plan(glid):
         # Personal class plan for the join auto-growth (GLID_ row in Growth.bin): the game's
@@ -112,6 +114,7 @@ def build(root):
         persons[str(id_hash(pid))] = {
             "id": pid,
             "name": names[label],
+            "baseClassName": names.get(base_labels.get(person.data[p + 0x34])),
             "job": person.string_at(p + 0x38),
             "base": person.i16s(p + 0x1C2),
             "growth": person.i16s(p + 0x21C),

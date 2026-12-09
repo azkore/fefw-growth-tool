@@ -787,28 +787,30 @@ let files = [], currentFile = null, current = null, shownUnits = [];
 
 const unitName = (u) => DATA.persons[u.person]?.name ?? `unknown 0x${u.person.toString(16)}`;
 const jobName = (id) => DATA.jobs[id]?.name ?? 'unknown class';
+// Commoner and Noble use one job ID; the character supplies the display name.
+const displayJobName = (id, person) => DATA.jobs[id]?.id === 'JID_無職' ? person?.baseClassName ?? 'Base class' : jobName(id);
 const statsOf = (u) => STATS.map((_, i) => DATA.persons[u.person].base[i] + u.gained[i]);
 const escape = (text) => String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const JOB_TIERS = ['Base', 'Beginner', 'Specialty', 'Advanced', 'Master', 'Divine', 'Other'];
 // Match FE Forge's planning cutoffs; these are not hard exam requirements.
 const JOB_PLANNING_LEVELS = [1, 1, 15, 30, 40, 1, 1];
-function jobGroups(selected, level, includeAll, tier, query) {
+function jobGroups(person, selected, level, includeAll, tier, query) {
   const seen = new Set(), groups = JOB_TIERS.map(() => []);
-  const labelFor = (job) => job.id.endsWith('下馬') ? `${job.name} (dismounted)` : job.name;
+  const labelFor = (id, job) => job.id.endsWith('下馬') ? `${job.name} (dismounted)` : displayJobName(id, person);
   const jobs = Object.entries(DATA.jobs)
     // Dismounted variants are left out: a level-up always uses the unit's own (mounted)
     // class, kept at unit+0x190 even while dismounted (GameHr_8c5c60 reads it directly).
     .filter(([id, j]) => (j.player && !j.name.startsWith('JID_') && !j.id.endsWith('下馬')) || id === selected)
     .sort((a, b) => a[1].name.localeCompare(b[1].name) || a[1].id.length - b[1].id.length);
-  const selectedLabel = DATA.jobs[selected] ? labelFor(DATA.jobs[selected]) : null;
+  const selectedLabel = DATA.jobs[selected] ? labelFor(selected, DATA.jobs[selected]) : null;
   for (const [id, job] of jobs) {
     const rank = JOB_TIERS[job.tier] ? job.tier : JOB_TIERS.length - 1;
     // Dancer can be considered early; always keep the saved/planned class visible
     // in the level-filtered view even if it is normally offered later.
     const minLevel = job.id === 'JID_踊り子' ? 1 : JOB_PLANNING_LEVELS[rank];
     if ((!includeAll && id !== selected && level < minLevel) || (tier !== null && rank !== tier)) continue;
-    const label = labelFor(job);
+    const label = labelFor(id, job);
     const name = label.toLowerCase();
     if (!query.every((word) => name.includes(word))) continue;
     if (seen.has(label) || (id !== selected && label === selectedLabel)) continue;
@@ -818,7 +820,7 @@ function jobGroups(selected, level, includeAll, tier, query) {
   return groups;
 }
 
-function bindJobPicker(path, edit) {
+function bindJobPicker(person, path, edit) {
   const picker = $('#job-picker'), search = $('#job-search'), results = $('#job-results');
   const allLevels = $('#job-all-levels'), tiers = [...picker.querySelectorAll('[data-tier]')];
   let trigger, row, tier;
@@ -826,7 +828,7 @@ function bindJobPicker(path, edit) {
   function showResults() {
     // Search locally: browsing the choices does not rerun forecasts or save a row.
     const words = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
-    const groups = jobGroups(String(row.job), row.level, allLevels.checked, tier, words);
+    const groups = jobGroups(person, String(row.job), row.level, allLevels.checked, tier, words);
     results.innerHTML = groups.map((group, rank) => !group.length ? '' : `
       <div class="job-group"><h4>${JOB_TIERS[rank]}</h4>${group.map(({ id, label, later }) => `
         <button type="button" data-job="${escape(id)}"${id === String(row.job) ? ' aria-current="true"' : ''}>
@@ -1140,7 +1142,7 @@ function showFile(file) {
   currentFile = file;
   const units = shownUnits = file.units.filter((u) => u.player !== false);
   $('#units').innerHTML = `<table><tr><th>Unit</th><th>Class</th><th>Lv</th>${SHOW.map((i) => `<th>${STATS[i]}</th>`).join('')}</tr>${
-    units.map((u, k) => `<tr class="unit" data-k="${k}"><td>${unitName(u)}</td><td>${jobName(u.job)}</td><td>${u.level}</td>${
+    units.map((u, k) => `<tr class="unit" data-k="${k}"><td>${unitName(u)}</td><td>${escape(displayJobName(u.job, DATA.persons[u.person]))}</td><td>${u.level}</td>${
       SHOW.map((i) => `<td>${statsOf(u)[i] + (DATA.persons[u.person].grade?.[file.difficulty ?? 1]?.[i] ?? 0)}</td>`).join('')}</tr>`).join('')}</table>`;
   for (const row of document.querySelectorAll('tr.unit')) row.addEventListener('click', () => select(units[row.dataset.k]));
   const same = current && units.find((u) => u.person === current.person);
@@ -1167,7 +1169,7 @@ function render() {
   // Close first so the popover releases its window listeners before its row is replaced.
   $('#job-picker:popover-open')?.hidePopover();
   const unit = current, setup = loadSetup(unit), person = DATA.persons[unit.person];
-  const className = (id) => escape(jobName(id));
+  const className = (id) => escape(displayJobName(id, person));
   const snapshots = snapshotsOf(unit.person);
   // Story part for each level-up: past ones from the save made right after them
   // (the earliest timeline save above that level), future ones from the current save,
@@ -1271,7 +1273,7 @@ function render() {
     s.user = s.user.filter((r) => r.level !== row.level && r.level !== edited.level);
     s.user.push(edited);
   });
-  bindJobPicker(path, editPath);
+  bindJobPicker(person, path, editPath);
   for (const el of document.querySelectorAll('#path [data-f]')) {
     el.addEventListener('change', () => editPath(path[el.dataset.k], el.dataset.f, el.type === 'checkbox' ? el.checked : Number(el.value)));
   }
