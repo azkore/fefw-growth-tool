@@ -57,6 +57,23 @@ h3 label:first-of-type {{ margin-left: 14px; }}
 p {{ margin: 4px 0; }}
 label {{ margin-right: 10px; white-space: nowrap; }}
 input[type=number] {{ width: 4.2em; }}
+/* Keep the class picker out of table flow and scroll only its result list. */
+.job-trigger {{ min-width: 13em; display: flex; justify-content: space-between; gap: .75em; text-align: left; }}
+#job-picker {{ position: fixed; inset: auto; margin: 0; width: min(25rem, calc(100vw - 12px)); box-sizing: border-box;
+  padding: 8px; border: 1px solid #9a9bad; border-radius: 6px; background: #fafaf7; color: #222; box-shadow: 0 4px 16px #0002; }}
+#job-picker:popover-open {{ display: flex; flex-direction: column; gap: 6px; }}
+.job-heading {{ display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; }}
+.job-heading label {{ margin: 0; }}
+#job-search {{ padding: 5px 7px; font: inherit; }}
+.job-tiers {{ display: flex; flex-wrap: wrap; gap: 4px; }}
+.job-tiers [aria-pressed=true] {{ background: #dde6ff; border-color: #7a8eb7; }}
+#job-results {{ min-height: 0; overflow-y: auto; }}
+.job-group h4 {{ margin: 0; padding: 4px 7px; font-size: .9em; background: #eee; }}
+.job-group button {{ display: flex; justify-content: space-between; gap: 6px; width: 100%; padding: 5px 7px;
+  border: 0; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }}
+.job-group button[aria-current] {{ background: #dde6ff; }}
+.job-group button:hover, .job-group button:focus-visible {{ background: #edf1ff; outline-offset: -2px; }}
+.job-group small {{ color: #666; }}
 .hint {{ color: #666; }}
 .warn {{ color: #8a5a00; background: #fff4dc; padding: 4px 8px; display: inline-block; margin: 2px 0; }}
 </style></head><body>

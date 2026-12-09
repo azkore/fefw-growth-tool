@@ -138,6 +138,7 @@ def build(root):
         jobs[str(id_hash(jid))] = {
             "id": jid,
             "name": BASE_CLASS_NAMES.get(jid) or names.get(label, jid),
+            "tier": job.data[p + 0x31],  # Class rank used by the game's class-change menu.
             # GameHr_6d5d00 adds mount bond growth only for classes with 配備 (+0x60) == 2.
             "mounted": job.data[p + 0x60] == 2,
             # 配備 (+0x60) is 0 only for enemy-only classes (monsters, bosses, mounts).
