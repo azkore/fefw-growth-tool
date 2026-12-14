@@ -960,6 +960,9 @@ const method = () => (typeof localStorage !== 'undefined' && localStorage.getIte
 // Luck-view level, one choice for all characters and saves: 'current' or a level number.
 const LUCK_KEY = 'fefw-growth-tool:luck-level';
 const luckChoice = () => (typeof localStorage !== 'undefined' && localStorage.getItem(LUCK_KEY)) || 'current';
+// The last fixed level, kept while the current level is selected so switching back restores it.
+const LUCK_FIXED_KEY = 'fefw-growth-tool:luck-fixed-level';
+const lastFixedLevel = () => Number(localStorage.getItem(LUCK_FIXED_KEY)) || (luckChoice() !== 'current' ? Number(luckChoice()) : 0);
 // Forecast end level, also one choice for everyone; at least one level above the unit's.
 const TARGET_KEY = 'fefw-growth-tool:forecast-to';
 const forecastTo = (unit) => Math.min(99, Math.max(unit.level + 1, Number(localStorage.getItem(TARGET_KEY)) || unit.level + 15));
@@ -1277,7 +1280,7 @@ function render() {
     ${warnings.map((w) => `<p class="warn">${w}</p>`).join('')}
     <section><h3>How lucky, Lv ${join.level} → ${luckLevel}
       <label><input type="radio" name="luckAt" value="current"${luckFixed ? '' : ' checked'}> at the current level</label>
-      <label><input type="radio" name="luckAt" value="fixed"${luckFixed ? ' checked' : ''}> at Lv <input type="number" id="luckLevel" min="2" max="99" value="${luckLevel}"></label>
+      <label><input type="radio" name="luckAt" value="fixed"${luckFixed ? ' checked' : ''}> at Lv <input type="number" id="luckLevel" min="2" max="99" value="${luckFixed ? luckLevel : lastFixedLevel() || luckLevel}"></label>
       <label>Method <select id="method">
         <option value="exact"${method() === 'exact' ? ' selected' : ''}>Exact calculation (no noise)</option>
         <option value="simulation"${method() === 'simulation' ? ' selected' : ''}>Simulation (${RUNS.toLocaleString('en')} runs, varies slightly)</option>
@@ -1321,7 +1324,11 @@ function render() {
   $('#method').addEventListener('change', (e) => { localStorage.setItem(METHOD_KEY, e.target.value); render(); });
   $('#target').addEventListener('change', (e) => { localStorage.setItem(TARGET_KEY, e.target.value); render(); });
   // The luck level is remembered for all characters and saves, not per character.
-  const setLuck = (value) => { localStorage.setItem(LUCK_KEY, value); render(); };
+  const setLuck = (value) => {
+    localStorage.setItem(LUCK_KEY, value);
+    if (value !== 'current') localStorage.setItem(LUCK_FIXED_KEY, value);
+    render();
+  };
   for (const el of document.querySelectorAll('input[name=luckAt]')) {
     el.addEventListener('change', () => setLuck(el.value === 'current' ? 'current' : $('#luckLevel').value));
   }
