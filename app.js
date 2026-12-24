@@ -788,7 +788,7 @@ const download = (name, data) => {
 
 // Shown on the export buttons: why the sites' percentages differ from this tool's.
 const WHY_TURAM = "Turam rates each stat as independent rolls at its growth rate and leaves out the minimum gains per level (the game rerolls a level with too few gains, then tops it up). It expects fewer gains than the game does, so units look luckier there than here. It starts from its own recruitment preset for the character, which can differ from the join stats used here, and assumes mount bond 5.";
-const WHY_FEFORGE = "The file has every level-up from the earliest known level, past and forecast, for FE Forge's Growth Mapper. FE Forge's own percentages model minimum gains only approximately (an even top-up, no rerolls), so they expect slightly fewer gains than the game and rate units somewhat luckier than this tool. The mount and its bond level are included where they give a bonus.";
+const WHY_FEFORGE = "The file has every level-up from the earliest known level, plus the future ones when shown, for FE Forge's Growth Mapper. FE Forge's own percentages model minimum gains only approximately (an even top-up, no rerolls), so they expect slightly fewer gains than the game and rate units somewhat luckier than this tool. The mount and its bond level are included where they give a bonus.";
 
 // ---------- page ----------
 
@@ -963,6 +963,10 @@ const luckChoice = () => (typeof localStorage !== 'undefined' && localStorage.ge
 // The last fixed level, kept while the current level is selected so switching back restores it.
 const LUCK_FIXED_KEY = 'fefw-growth-tool:luck-fixed-level';
 const lastFixedLevel = () => Number(localStorage.getItem(LUCK_FIXED_KEY)) || (luckChoice() !== 'current' ? Number(luckChoice()) : 0);
+// Future level-ups stay hidden until asked for: the table, luck at a future level and
+// the exports. One choice for everyone, off by default.
+const FUTURE_KEY = 'fefw-growth-tool:show-future';
+const showFuture = () => localStorage.getItem(FUTURE_KEY) === '1';
 // Forecast end level, also one choice for everyone; at least one level above the unit's.
 const TARGET_KEY = 'fefw-growth-tool:forecast-to';
 const forecastTo = (unit) => Math.min(99, Math.max(unit.level + 1, Number(localStorage.getItem(TARGET_KEY)) || unit.level + 15));
@@ -1232,7 +1236,10 @@ function render() {
   const path = pathFor(person, snapshots, unit, setup, join);
   // Level the luck view assesses: current by default, or a chosen past/future level.
   const luckFixed = luckChoice() !== 'current';
-  const luckLevel = luckFixed ? Number(luckChoice()) : unit.level;
+  const futureOn = showFuture();
+  // A remembered level above this unit's would reveal future stats.
+  const luckAhead = luckFixed && Number(luckChoice()) > unit.level && !futureOn;
+  const luckLevel = luckFixed && !luckAhead ? Number(luckChoice()) : unit.level;
   const warnings = [];
   if (mountedBeforeJoin(person, join.level)) warnings.push('The join levelling passes through a mounted class; its mount growth is not included yet, so the join stats may be off.');
   const mountNote = (() => {
@@ -1280,16 +1287,18 @@ function render() {
     ${warnings.map((w) => `<p class="warn">${w}</p>`).join('')}
     <section><h3>How lucky, Lv ${join.level} → ${luckLevel}
       <label><input type="radio" name="luckAt" value="current"${luckFixed ? '' : ' checked'}> at the current level</label>
-      <label><input type="radio" name="luckAt" value="fixed"${luckFixed ? ' checked' : ''}> at Lv <input type="number" id="luckLevel" min="2" max="99" value="${luckFixed ? luckLevel : lastFixedLevel() || luckLevel}"></label>
+      <label><input type="radio" name="luckAt" value="fixed"${luckFixed ? ' checked' : ''}> at Lv <input type="number" id="luckLevel" min="2" max="99" value="${luckFixed ? Number(luckChoice()) : lastFixedLevel() || luckLevel}"></label>
       <label>Method <select id="method">
         <option value="exact"${method() === 'exact' ? ' selected' : ''}>Exact calculation (no noise)</option>
         <option value="simulation"${method() === 'simulation' ? ' selected' : ''}>Simulation (${RUNS.toLocaleString('en')} runs, varies slightly)</option>
       </select></label>
       <button id="turam" title="${escape(WHY_TURAM)}">Open in Turam</button></h3>
       <p id="turamMsg" class="hint"></p>
+      ${luckAhead ? `<p class="hint">Lv ${Number(luckChoice())} is still ahead, so this shows the current level. Turn on "Show future level-ups" below to see it.</p>` : ''}
       <div id="luck"></div></section>
-    <section><h3>Forecast from the saved seed
-      <label>to Lv <input type="number" id="target" min="${unit.level + 1}" max="99" value="${forecastTo(unit)}"></label>
+    <section><h3>Level-ups
+      <label><input type="checkbox" id="showFuture"${futureOn ? ' checked' : ''}> Show future level-ups</label>
+      ${futureOn ? `<label>to Lv <input type="number" id="target" min="${unit.level + 1}" max="99" value="${forecastTo(unit)}"></label>` : ''}
       <button id="feforge" title="${escape(WHY_FEFORGE)}">Save FE Forge file</button></h3>
       <p id="exportMsg" class="hint"></p>
       <div id="forecast"></div></section>`;
@@ -1322,7 +1331,8 @@ function render() {
   $('#joinReset')?.addEventListener('click', () => update((s) => { s.join = null; }));
   $('#part3From').addEventListener('change', (e) => update((s) => { s.part3From = e.target.value === '' ? null : Number(e.target.value); }));
   $('#method').addEventListener('change', (e) => { localStorage.setItem(METHOD_KEY, e.target.value); render(); });
-  $('#target').addEventListener('change', (e) => { localStorage.setItem(TARGET_KEY, e.target.value); render(); });
+  $('#showFuture').addEventListener('change', (e) => { localStorage.setItem(FUTURE_KEY, e.target.checked ? '1' : '0'); render(); });
+  $('#target')?.addEventListener('change', (e) => { localStorage.setItem(TARGET_KEY, e.target.value); render(); });
   // The luck level is remembered for all characters and saves, not per character.
   const setLuck = (value) => {
     localStorage.setItem(LUCK_KEY, value);
@@ -1368,7 +1378,7 @@ function render() {
   // Past level-ups replayed from the earliest loaded save on this timeline, then the
   // future from the current save's seed.
   const past = pastLevelUps(unit, setup, path, snapshots);
-  const future = forecast(unit, setup, path, forecastTo(unit));
+  const future = futureOn ? forecast(unit, setup, path, forecastTo(unit)) : [];
   const seedHex = (s) => `0x${s.toString(16).padStart(8, '0')}`;
   // Gains are shown by colour (stronger for 2+); the "+n" text is optional. Each stat
   // cell's tooltip explains the roll; the roll view shows the roll itself.
@@ -1430,7 +1440,8 @@ function render() {
   const pastNote = past.rows.length
     ? `<p class="hint">Past level-ups are replayed from ${escape(past.file)} (Lv ${past.from}), the earliest loaded save on this timeline.${past.from > join.level ? ` Level-ups from Lv ${join.level} to ${past.from} aren't shown: no loaded save covers them.` : ''}</p>${past.matches ? '' : '<p class="warn">The replay doesn\'t reproduce your current save, so the class path or exams between those saves are wrong. Check the class path rows above.</p>'}`
     : (unit.level > join.level ? `<p class="hint">No past level-ups to show: no loaded save on this timeline is earlier than the current one.</p>` : '');
-  $('#forecast').innerHTML = `${pastNote}<table><tr><th>Lv</th><th>Class</th>${SHOW.map((i) => `<th>${STATS[i]}</th>`).join('')}<th>Seed before</th></tr>${
+  const nothing = !past.rows.length && !future.length;
+  $('#forecast').innerHTML = nothing ? pastNote || '<p class="hint">No level-ups yet.</p>' : `${pastNote}<table><tr><th>Lv</th><th>Class</th>${SHOW.map((i) => `<th>${STATS[i]}</th>`).join('')}<th>Seed before</th></tr>${
     past.rows.map((r) => rowHtml(r, 'past')).join('')}${
     past.rows.length && future.length ? `<tr class="now"><td colspan="${SHOW.length + 3}">Now: Lv ${unit.level} (current save)</td></tr>` : ''}${
     future.map((r) => rowHtml(r, 'future')).join('')}</table>
@@ -1456,13 +1467,15 @@ function render() {
   $('#feforge').addEventListener('click', () => {
     try {
       if (!past.matches) throw new Error("The past replay doesn't reproduce the current save, so the exported level-ups would be wrong. Check the class path first.");
+      const last = futureOn ? forecastTo(unit) : unit.level;
       const known = past.rows.length ? { level: past.from, stats: show(past.stats) } : { level: unit.level, stats: show(statsOf(unit)) };
       // An exam taken at the current level, before this save, belongs between the past
       // and future rows; the forecast itself leaves it out because its seed step is done.
       const taken = path.find((p) => p.exam && p.level === unit.level && String(p.job) === String(unit.job));
+      if (!past.rows.length && !futureOn) throw new Error('No past level-ups to export. Turn on "Show future level-ups" to export the forecast.');
       const map = buildGrowthMap(unit, known, [...past.rows, ...(taken ? [{ exam: true, level: unit.level, job: taken.job }] : []), ...future], mountOf);
-      download(`${slug(unitName(unit))}-growth-map-Lv${known.level}-${forecastTo(unit)}.json`, map);
-      say($('#exportMsg'), `Saved: Lv ${known.level} to ${forecastTo(unit)}, ${map.seed.sections[0].rows.length} level-ups. Load it in FE Forge's Growth Mapper with Upload JSON.`);
+      download(`${slug(unitName(unit))}-growth-map-Lv${known.level}-${last}.json`, map);
+      say($('#exportMsg'), `Saved: Lv ${known.level} to ${last}, ${map.seed.sections[0].rows.length} level-ups. Load it in FE Forge's Growth Mapper with Upload JSON.`);
     } catch (err) { say($('#exportMsg'), err.message, true); }
   });
 }

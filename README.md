@@ -4,13 +4,14 @@ A single-page tool for Fire Emblem: Fortune's Weave that reads your save
 files and shows, for each unit:
 
 - **Forecast:** the exact future level-ups, from the unit's saved growth seed
-  and the class path you plan. Each stat cell can show the stat, its gain,
+  and the class path you plan. Hidden until you turn on "Show future
+  level-ups". Each stat cell can show the stat, its gain,
   its roll and its growth rate.
 - **Past level-ups:** the earlier level-ups, replayed from older saves on the
   same timeline.
 - **Luck:** how the unit's stats compare with every outcome its path could
   have produced, per stat and overall, as a percentile.
-- **Exports:** the history and forecast as an FE Forge Growth Mapper file, or
+- **Exports:** the history, and the forecast when shown, as an FE Forge Growth Mapper file, or
   a link to the Fortune's Weave Encyclopedia growth calculator.
 
 It uses the game's own level-up rules: rerolls for the minimum number of
