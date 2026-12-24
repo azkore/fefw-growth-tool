@@ -653,12 +653,33 @@ function exactDistribution(unit, setup, path, join, toLevel) {
 
 // Share of runs below a value, counting ties as half: the percentile Turam and FE Forge show.
 function percentile(summary, value) {
-  let below = 0, same = 0;
-  for (const [v, c] of summary.values) { if (v < value) below += c; else if (v === value) same += c; }
-  return { below: below / summary.runs, same: same / summary.runs, mid: 100 * (below + same / 2) / summary.runs };
+  let below = 0, same = 0, above = 0;
+  for (const [v, c] of summary.values) { if (v < value) below += c; else if (v === value) same += c; else above += c; }
+  const { runs } = summary;
+  return { below: below / runs, same: same / runs, above: above / runs, runs, mid: 100 * (below + same / 2) / runs };
 }
 
-const rankText = (mid) => (mid >= 50 ? `Top ${(100 - mid).toFixed(1)}%` : `Bottom ${mid.toFixed(1)}%`);
+// A share as a percentage, more precise the closer it is to 0% or 100%: 27%, 1.3%,
+// 0.8%, 0.0003%, 99.2%. `rest` is the remaining share, summed separately because
+// 1 - share would lose a tiny remainder. A simulation can't tell less than one run in
+// `runs` from never, so it doesn't claim 0% or 100%.
+function shareText(share, rest, runs = 1) {
+  const tail = 100 * Math.min(share, rest), low = share <= rest;
+  const smallest = runs > 1 ? 100 / runs : 1e-6;
+  if (tail === 0 && runs === 1) return low ? '0%' : '100%';
+  if (tail < smallest * (1 - 1e-9)) {
+    const digits = Math.max(0, Math.ceil(-Math.log10(smallest) - 1e-9));
+    return low ? `<${smallest.toFixed(digits)}%` : `>${(100 - smallest).toFixed(digits)}%`;
+  }
+  // One decimal from 1% to 10%, one significant digit below that.
+  const digits = tail >= 9.95 ? 0 : Math.max(1, -Math.floor(Math.log10(Number(tail.toPrecision(1))) + 1e-9));
+  return `${(low ? tail : 100 - tail).toFixed(digits)}%`;
+}
+
+const rankText = ({ below, same, above, runs }) => {
+  const worse = below + same / 2, better = above + same / 2;
+  return worse >= better ? `Top ${shareText(better, worse, runs)}` : `Bottom ${shareText(worse, better, runs)}`;
+};
 
 // Percentile shading: green above the middle, red below, stronger further out; plain
 // within a few points of 50%.
@@ -1361,7 +1382,7 @@ function render() {
     const shade = (mid) => (colour ? pctStyle(mid) : '');
     $('#luck').innerHTML = `
       <p class="hint">Stats at Lv ${luckLevel}: ${escape(at.note)}.${at.source === 'forecast' ? ' For a future level this shows how lucky the rolls your seed has already fixed will be.' : ''}</p>
-      <p class="overall">Overall: <b class="pct" style="${shade(overall.mid)}">${rankText(overall.mid)}</b> · ${(gained / levels).toFixed(2)} gains per level (expected ${(dist.total.mean / levels).toFixed(2)})</p>
+      <p class="overall">Overall: <b class="pct" style="${shade(overall.mid)}">${rankText(overall)}</b> · ${(gained / levels).toFixed(2)} gains per level (expected ${(dist.total.mean / levels).toFixed(2)})</p>
       <p class="hint">Overall compares the total of all stat gains since joining. Percentages count results that tie with yours as half.</p>
       ${exact && dist.floorReachable.length ? `<p class="warn">An exam's class minimum can raise ${dist.floorReachable.map((i) => STATS[i]).join(', ')} in this range. The exact calculation applies it to each stat, but Overall doesn't include those raises; the simulation does.</p>` : ''}
       ${exact && dist.capReachable.length ? `<p class="warn">${dist.capReachable.map((i) => STATS[i]).join(', ')} can reach the cap in this range. The exact calculation caps the end value but doesn't model how a capped stat changes the other rolls; the simulation does.</p>` : ''}
@@ -1369,7 +1390,7 @@ function render() {
       SHOW.map((i) => {
         const d = dist.stats[i], p = percentile(d, actual[i]);
         const b = setup.gradeBonus[i];
-        return `<tr style="${shade(p.mid)}"><td>${STATS[i]}</td><td>${actual[i] + b}</td><td>${(d.mean + b).toFixed(2)}</td><td>${d.low + b}–${d.high + b}</td><td>${rankText(p.mid)}</td><td>${(100 * p.below).toFixed(0)}%</td><td>${(100 * p.same).toFixed(0)}%</td></tr>`;
+        return `<tr style="${shade(p.mid)}"><td>${STATS[i]}</td><td>${actual[i] + b}</td><td>${(d.mean + b).toFixed(2)}</td><td>${d.low + b}–${d.high + b}</td><td>${rankText(p)}</td><td>${shareText(p.below, p.same + p.above, p.runs)}</td><td>${shareText(p.same, p.below + p.above, p.runs)}</td></tr>`;
       }).join('')}</table>
       <label><input type="checkbox" id="colour"${colour ? ' checked' : ''}> Colour by percentile</label>`;
     $('#colour').addEventListener('change', (e) => { localStorage.setItem(COLOUR_KEY, e.target.checked ? '1' : '0'); render(); });
@@ -1507,4 +1528,4 @@ if (typeof document !== 'undefined') {
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { generator, next, advance, levelUp, readUnits, rates, caps, forecast, distribution, inferPath, pathFor, seedSteps, autoGrow, findJoin, joinFor, exactDistribution, levelOutcomes, percentile, statsAtLevel, pastLevelUps, timelineOf, decompressSave, buildGrowthMap, buildTuramLink, readMount, mountGrowth };
+if (typeof module !== 'undefined') module.exports = { generator, next, advance, levelUp, readUnits, rates, caps, forecast, distribution, inferPath, pathFor, seedSteps, autoGrow, findJoin, joinFor, exactDistribution, levelOutcomes, percentile, shareText, rankText, statsAtLevel, pastLevelUps, timelineOf, decompressSave, buildGrowthMap, buildTuramLink, readMount, mountGrowth };
