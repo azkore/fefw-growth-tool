@@ -1183,11 +1183,17 @@ async function openHandle(dir) {
   await openFiles(await fromHandle(dir), false, () => fromHandle(dir));
 }
 
+let lastDir = null;
 function showReopen(dir) {
   if (!dir) return;
+  lastDir = dir;
   $('#reopen').innerHTML = `<button id="reopenButton">Reopen ${escape(dir.name)}</button>`;
   $('#reopenButton').addEventListener('click', () => openHandle(dir).catch(fail));
 }
+
+// Start the picker in the last opened folder. Chrome's own memory (the id) works for the hosted
+// page but not for a copy opened from disk, so name the folder too.
+const pickFolder = () => window.showDirectoryPicker({ id: 'fefw-saves', mode: 'read', ...(lastDir && { startIn: lastDir }) });
 
 const fail = (err) => { $('#file').textContent = err.message; };
 
@@ -1514,7 +1520,7 @@ if (typeof document !== 'undefined') {
     fromDrop(e.dataTransfer.items).then(openFiles).catch(fail);
   });
   if (window.showDirectoryPicker) {
-    $('#pickFolder').addEventListener('click', () => window.showDirectoryPicker({ id: 'fefw-saves', mode: 'read' }).then(openHandle).catch((err) => { if (err.name !== 'AbortError') fail(err); }));
+    $('#pickFolder').addEventListener('click', () => pickFolder().then(openHandle).catch((err) => { if (err.name !== 'AbortError') fail(err); }));
     // Reloading the page reopens the last folder by itself when Chrome still allows
   // reading it; otherwise the Reopen button asks again.
   lastHandle().then(async (dir) => {
