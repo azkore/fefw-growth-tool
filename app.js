@@ -1178,6 +1178,13 @@ const clearCache = () => withStore('units', 'readwrite', (s) => s.clear()).catch
 
 async function openHandle(dir) {
   if ((await dir.queryPermission({ mode: 'read' })) !== 'granted' && (await dir.requestPermission({ mode: 'read' })) !== 'granted') return;
+  // Remember the folder only once it can be listed, so a failed pick keeps the last working one.
+  try {
+    await dir.entries().next();
+  } catch (err) {
+    if (err.name !== 'NotFoundError') throw err;
+    throw new Error(`Can't open "${dir.name}". It may have been moved or deleted, or it may be a link to another folder, which the browser can't open. Choose the real folder instead.`);
+  }
   await saveHandle(dir);
   showReopen(dir);
   await openFiles(await fromHandle(dir), false, () => fromHandle(dir));
